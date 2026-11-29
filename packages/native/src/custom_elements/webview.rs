@@ -10,6 +10,7 @@ use std::rc::Rc;
 use gpui::SharedString;
 
 use super::{CustomElement, CustomElementFactory, CustomRenderContext};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::renderer::emit_event_full;
 
 pub struct WebViewFactory;
