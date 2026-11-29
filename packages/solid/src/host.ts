@@ -126,6 +126,7 @@ function isElementType(type: string): type is ElementType {
     case "code":
     case "diff":
     case "markdown":
+    case "webview":
     case "virtual-list":
       return true
     default:

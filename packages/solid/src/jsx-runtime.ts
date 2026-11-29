@@ -11,6 +11,7 @@ import type {
   SvgProps,
   TextareaProps,
   VirtualListProps,
+  WebViewProps,
 } from "@gpuix/native/host"
 import { createComponent, createElement, spread } from "./universal.js"
 import type { HostElement } from "./host.js"
@@ -62,6 +63,7 @@ export namespace JSX {
     code: SolidHostProps<CodeProps>
     diff: SolidHostProps<DiffProps>
     markdown: SolidHostProps<MarkdownProps>
+    webview: SolidHostProps<WebViewProps>
     "virtual-list": SolidHostProps<VirtualListProps>
   }
 }
