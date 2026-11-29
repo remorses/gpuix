@@ -1,0 +1,94 @@
+{
+  "name": "@gpuix/svelte",
+  "version": "0.11.0",
+  "description": "Svelte renderer for GPUIX",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./renderer": {
+      "types": "./dist/renderer.d.ts",
+      "import": "./dist/renderer.js",
+      "default": "./dist/renderer.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "import": "./dist/plugin.js",
+      "default": "./dist/plugin.js"
+    },
+    "./register": {
+      "types": "./dist/register.d.ts",
+      "import": "./dist/register.js",
+      "default": "./dist/register.js"
+    },
+    "./compile": {
+      "types": "./dist/compile.d.ts",
+      "import": "./dist/compile.js",
+      "default": "./dist/compile.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
+    },
+    "./automation": {
+      "types": "./dist/automation.d.ts",
+      "import": "./dist/automation.js",
+      "default": "./dist/automation.js"
+    },
+    "./package.json": "./package.json",
+    "./update": {
+      "types": "./dist/update.d.ts",
+      "import": "./dist/update.js",
+      "default": "./dist/update.js"
+    },
+    "./build": {
+      "types": "./dist/build.d.ts",
+      "import": "./dist/build.js",
+      "default": "./dist/build.js"
+    }
+  },
+  "files": [
+    "dist",
+    "bin",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/remorses/gpuix",
+    "directory": "packages/svelte"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "test": "bun run build && bun --conditions svelte-custom-renderer --conditions development test",
+    "prepublishOnly": "node -e \"if (!process.env.CI) { console.error('Never publish @gpuix/svelte locally. CI is the only release path.'); process.exit(1) }\""
+  },
+  "dependencies": {
+    "@gpuix/native": "workspace:^",
+    "acorn": "^8.19.0",
+    "adm-zip": "^0.6.1"
+  },
+  "peerDependencies": {
+    "svelte": "^5.59.1"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.3",
+    "svelte": "^5.59.1",
+    "typescript": "^5.3.0",
+    "vitest": "^4.0.18"
+  },
+  "bin": {
+    "gpuix-svelte": "bin/gpuix-svelte.js"
+  }
+}

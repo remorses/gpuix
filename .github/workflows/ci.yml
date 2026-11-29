@@ -224,6 +224,14 @@ jobs:
         run: bun run build
         working-directory: packages/solid
 
+      - name: Build Svelte package
+        run: bun run build
+        working-directory: packages/svelte
+
+      - name: Run Svelte tests
+        run: bun test --conditions svelte-custom-renderer --conditions development
+        working-directory: packages/svelte
+
       - name: Install browser Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
@@ -328,6 +336,14 @@ jobs:
       - name: Build Solid package
         run: bun run build
         working-directory: packages/solid
+
+      - name: Build Svelte package
+        run: bun run build
+        working-directory: packages/svelte
+
+      - name: Run Svelte tests
+        run: bun test --conditions svelte-custom-renderer --conditions development
+        working-directory: packages/svelte
 
       - name: Run example tests
         run: bun run test
@@ -457,6 +473,32 @@ jobs:
           else
             echo "Publishing @gpuix/react@${CURRENT_VERSION}"
             cd packages/react
+            node -e "
+              const fs = require('fs')
+              const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+              const native = require('../native/package.json').version
+              pkg.dependencies['@gpuix/native'] = '^' + native
+              fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
+            "
+            bunx sigillo run --command 'printf "//registry.npmjs.org/:_authToken=%s\n" "$NPM_TOKEN" > "$HOME/.npmrc" && bun publish --access public'
+          fi
+
+      - name: Build @gpuix/svelte
+        run: bun run build
+        working-directory: packages/svelte
+
+      - name: Publish @gpuix/svelte
+        env:
+          SIGILLO_TOKEN: ${{ secrets.SIGILLO_TOKEN }}
+          SIGILLO_PROJECT: ${{ vars.SIGILLO_PROJECT }}
+          SIGILLO_ENVIRONMENT: prod
+        run: |
+          CURRENT_VERSION=$(node -p "require('./packages/svelte/package.json').version")
+          if npm view "@gpuix/svelte@${CURRENT_VERSION}" version 2>/dev/null; then
+            echo "@gpuix/svelte@${CURRENT_VERSION} already published, skipping"
+          else
+            echo "Publishing @gpuix/svelte@${CURRENT_VERSION}"
+            cd packages/svelte
             node -e "
               const fs = require('fs')
               const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))

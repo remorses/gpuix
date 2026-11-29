@@ -15,7 +15,8 @@
     "timeline": "bun --hot timeline.tsx",
     "mail": "bun --hot mail.tsx",
     "compile": "bun compile-chat.ts",
-    "bench:serde": "bun bench-serialization.ts"
+    "bench:serde": "bun bench-serialization.ts",
+    "counter-svelte": "bun --conditions svelte-custom-renderer --conditions development --preload @gpuix/svelte/plugin svelte/main.ts"
   },
   "dependencies": {
     "@gpuix/react": "workspace:^",
@@ -26,7 +27,8 @@
     "react": "^19.2.4",
     "safe-mdx": "1.14.0",
     "shiki": "^3.0.0",
-    "string-dedent": "^3.0.2"
+    "string-dedent": "^3.0.2",
+    "@gpuix/svelte": "workspace:^"
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",
@@ -34,6 +36,7 @@
     "cbor-x": "^1.6.6",
     "msgpackr": "^2.0.6",
     "tsx": "^4.19.0",
-    "vitest": "^4.0.18"
+    "vitest": "^4.0.18",
+    "svelte": "^5.59.1"
   }
 }
