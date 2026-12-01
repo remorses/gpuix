@@ -1,0 +1,4 @@
+preload = ["@gpuix/svelte/plugin"]
+
+[test]
+preload = ["@gpuix/svelte/plugin"]

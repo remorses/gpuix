@@ -1,0 +1,6 @@
+# For ad-hoc `bun file.ts` runs; `bun run test` passes the same preload and the
+# `svelte-custom-renderer` condition itself (see package.json scripts).
+preload = ["./src/plugin.ts"]
+
+[test]
+preload = ["./src/plugin.ts"]

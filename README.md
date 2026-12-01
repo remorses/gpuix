@@ -1,8 +1,8 @@
 # GPUIX
 
-**React and Solid** for [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), Zed's GPU UI framework.
+**React, Solid, and Svelte** for [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), Zed's GPU UI framework.
 
-Write a React or Solid tree in TypeScript. GPUIX paints it with Metal, DirectX, or Vulkan. No Electron. No web view.
+Write a React, Solid, or Svelte tree in TypeScript. GPUIX paints it with Metal, DirectX, or Vulkan. No Electron. No web view.
 
 `useState` and JSX still apply. Layout, text, and input go through GPUI, not the DOM.
 
@@ -28,6 +28,7 @@ the running window remounts on save. Click and keyboard handlers switch to the
 new tree without recreating the window.
 
 Using Solid 1 instead? Start with the [Solid quick start](#solid-quick-start).
+Using Svelte 5 instead? Start with the [Svelte quick start](#svelte-quick-start).
 
 ### Build from scratch
 
@@ -571,6 +572,7 @@ Event handlers are stored in a JS-side registry keyed by `(elementId, eventType)
 - **`@gpuix/native/automation`**: the shared automation protocol, client, locators, and process launcher.
 - **`@gpuix/react`**: the React reconciler and React components. It preserves its existing exports and re-exports shared testing, automation, search, and observer APIs.
 - **`@gpuix/solid`**: the Solid 1 universal renderer, Solid primitives, motion, Select, Combobox, Tooltip, Bun preload, and build plugin.
+- **`@gpuix/svelte`**: the Svelte 5 custom renderer, `.svelte` loaders for Bun and Node, scoped `<style>` compilation, headless testing, and automation.
 - **`@gpuix/cli`** — `gpuix new` downloads `example-app/`, sets its published React dependency, and installs it as a standalone project.
 
 Pin the selected adapter and `@gpuix/native` to the **same exact version**.
@@ -648,6 +650,72 @@ await Bun.build({
 `@gpuix/solid` targets stable Solid 1.9. Its peer range is `>=1.9 <2`.
 
 The full Solid adapter API is in the [Solid guide](./website/src/guides/solid.mdx).
+
+### Svelte quick start
+
+Install Svelte and the official Svelte adapter:
+
+```bash
+bun add --exact @gpuix/svelte @gpuix/native svelte
+```
+
+Write `.svelte` components with runes. The renderer is a Svelte custom
+renderer: a component's markup compiles to a shadow tree projected onto GPUI
+through the same mutation protocol every adapter uses. Scoped `<style>` blocks
+compile to native styles, with `:hover`, `:active`, `:focus-visible`, `@media`
+width/height/orientation queries, and `var()` custom properties.
+
+Run an entry through the package's bin, which passes the conditions Svelte's
+custom renderer needs and installs the `.svelte` loader:
+
+```bash
+gpuix-svelte app.ts
+gpuix-svelte --bun app.ts   # force Bun
+```
+
+Under Bun the loader is `--preload @gpuix/svelte/plugin`; on Node it is
+`--import @gpuix/svelte/register`. Both select the client runtime and compile
+`.svelte` files on load, with `render_hot`'s cache-busting on reload.
+
+```svelte
+<script>
+  let count = $state(0)
+</script>
+
+<div style="padding: 24px; background-color: #1a1a1a; height: 100%">
+  <div onclick={() => count++}>
+    <text style="color: #e2e2e2">Count: {count}</text>
+  </div>
+</div>
+```
+
+```ts
+import { render } from '@gpuix/svelte'
+import App from './App.svelte'
+
+render(App, { title: 'Svelte GPUIX', width: 800, height: 600 })
+```
+
+Headless tests run on the same `TestGpuixRenderer` as React and Solid:
+
+```ts
+import { mount_headless, click_test_id, all_text } from '@gpuix/svelte/testing'
+import App from './App.svelte'
+
+mount_headless(App)
+click_test_id('inc')
+console.log(all_text()) // ["Count: 1"]
+```
+
+`@gpuix/svelte` targets Svelte 5.59+, which introduced the custom renderer
+API. Its implementation began as [gpuix-svelte](https://github.com/khromov/gpuix-svelte)
+by Stanislav Khromov (MIT); see the package's LICENSE for the attribution.
+
+The adapter covers div, text, img, svg, canvas, input, textarea, anchored,
+code, diff, markdown, and virtual-list, plus custom elements registered from
+Rust. Button is a div with button semantics. Svelte's `transition:` and
+`animate:` directives have no GPUI equivalent and are ignored.
+
 
 ## Building
 
