@@ -387,6 +387,7 @@ jobs:
 
   publish:
     name: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs:
       - build
