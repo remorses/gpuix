@@ -141,6 +141,7 @@ export function headless_renderer(): TestAutomationRenderer {
 			settle();
 		},
 		scrollTo: (id, x, y) => settled(native().scrollTo(id, x, y)),
+		scrollIntoView: (id) => settled(native().scrollIntoView(id)),
 		getScrollOffset(id) {
 			const offset = native().getScrollOffset(id);
 			return offset ? [offset[0], offset[1]] : null;
