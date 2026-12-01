@@ -361,6 +361,7 @@ gpuix completions install
 | **chat** | `bun --hot chat.tsx` | A GPUIX app: transparent titlebar, animated sidebar, per-thread transcripts, demo replies, composer, `<markdown>` |
 | **timeline** | `bun --hot timeline.tsx` | A video-editor timeline: clip dragging, edge trimming with snapping, playhead scrubbing, marquee selection, zoom under the pointer, and a two-axis pan with a frozen ruler and track column |
 | **mail** | `bun --hot mail.tsx` | A Superhuman-style mail client: three panes, thread list, and a Framer newsletter |
+| **video player** | `bun --hot video-player.tsx [file-or-url]` | A video player with sound: [Mediabunny](https://mediabunny.dev) decodes through WebCodecs (`@napi-rs/webcodecs`), each frame is uploaded to an `<img>` with `setImagePixels`, and audio plays through `node-web-audio-api`. Play, pause, skip, mute, and a scrubbable seek bar |
 | **disktree** | `npx disktree [dir]`, source in [`disktree/`](https://github.com/remorses/gpuix/tree/main/disktree) | A port of [tobi/disktree](https://github.com/tobi/disktree) published to npm: scans a folder or the whole disk on worker threads, draws a translucent treemap on a frosted window, and ranks what could go |
 | **native-text** | `bun --hot native-text.tsx` | The three native text components with a tab switcher |
 | **counter** | `bun --hot counter.tsx` | The smallest possible app: state, events, hover |
@@ -1071,9 +1072,9 @@ opened the window.
 
 ### Window controls
 
-The desktop renderer exposes GPUI's native minimize, zoom, and fullscreen
-operations. Reach them through `useGpuixRequired()` or the renderer returned by
-`createRenderer()`.
+The desktop renderer exposes GPUI's native minimize, zoom, fullscreen, and
+resize operations. Reach them through `useGpuixRequired()` or the renderer
+returned by `createRenderer()`, in React and Solid alike.
 
 ```tsx
 function WindowControls() {
@@ -1083,14 +1084,26 @@ function WindowControls() {
       <div onClick={() => renderer.minimizeWindow?.()}>Minimize</div>
       <div onClick={() => renderer.zoomWindow?.()}>Zoom</div>
       <div onClick={() => renderer.toggleFullscreen?.()}>Fullscreen</div>
+      <div onClick={() => renderer.resizeWindow?.(1024, 768)}>1024 × 768</div>
     </div>
   )
 }
 ```
 
-`minimizeWindow()`, `zoomWindow()`, and `toggleFullscreen()` work on macOS,
-Windows, Linux, and FreeBSD. `zoomWindow()` uses the platform's native zoom or
-maximize operation. These methods are not available in the browser renderer.
+`resizeWindow(width, height)` sets the content size in logical pixels,
+excluding the platform title bar, so it matches `getWindowSize()`. Both values
+must be positive and finite, or it throws. The platform applies the resize
+asynchronously and may clamp it to the screen, so read the result from
+`useWindowSize()` or `getWindowSize()` after the next frame.
+
+`isFullscreen()` returns whether the window is in native fullscreen. It is a
+plain call, not reactive, so read it when you need it, for example to label a
+fullscreen button after a click.
+
+These methods work on macOS, Windows, Linux, and FreeBSD. `zoomWindow()` uses
+the platform's native zoom or maximize operation. They are not available in the
+browser renderer. In terminal mode, `resizeWindow()` does nothing, because the
+terminal decides the size.
 
 ### Notifications
 
@@ -3630,6 +3643,78 @@ transparent canvas, use `getImageData().data` with the default `'rgba'` format.
 
 The [waveform example](./examples/waveform.tsx) writes BGRA by hand, at 2x.
 
+#### Play a video
+
+The same call plays video. [Mediabunny](https://mediabunny.dev) decodes the
+file through the WebCodecs `VideoDecoder` and `AudioDecoder`, like in a
+browser. Bun and Node have no WebCodecs, so import the
+[`@napi-rs/webcodecs`](https://github.com/Brooooooklyn/webcodecs-node) polyfill
+first. It installs a native implementation on `globalThis`. Each frame is
+copied out as BGRA and uploaded:
+
+```ts
+import '@napi-rs/webcodecs/polyfill' // before Mediabunny decodes anything
+import { ALL_FORMATS, FilePathSource, Input, VideoSampleSink } from 'mediabunny'
+
+const input = new Input({ source: new FilePathSource('clip.mp4'), formats: ALL_FORMATS })
+const track = (await input.getPrimaryVideoTrack())!
+const width = await track.getDisplayWidth()
+const height = await track.getDisplayHeight()
+const bgra = new Uint8Array(width * height * 4)
+
+for await (const sample of new VideoSampleSink(track).samples()) {
+  await sample.copyTo(bgra, { format: 'BGRA' })
+  img.current?.setImagePixels(width, height, bgra, { format: 'bgra' })
+  sample.close()
+  // wait until sample.timestamp on your playback clock
+}
+```
+
+The upload is a CPU copy per frame: about 3 ms for 1080p on an M-series Mac.
+Frames are copied as stored, so rotation metadata (common in phone videos) is
+not applied. There is no zero-copy GPU video surface yet
+([#92](https://github.com/remorses/gpuix/issues/92)).
+
+GPUIX has no audio API. Sound goes through
+[`node-web-audio-api`](https://github.com/ircam-ismm/node-web-audio-api), which
+loads in Bun. Turn each `AudioSample` into an `AudioBuffer` and schedule it on
+the `AudioContext`. Then use `AudioContext.currentTime` as the **one clock** for
+both tracks, so frames wait for the sound and never drift:
+
+```ts
+import { AudioSampleSink } from 'mediabunny'
+import { AudioBuffer, AudioContext } from 'node-web-audio-api'
+
+const ctx = new AudioContext()
+const origin = ctx.currentTime // media time 0 plays at this context time
+
+for await (const sample of new AudioSampleSink(audioTrack).samples()) {
+  const buffer = new AudioBuffer({
+    numberOfChannels: sample.numberOfChannels,
+    length: sample.numberOfFrames,
+    sampleRate: sample.sampleRate,
+  })
+  for (let i = 0; i < sample.numberOfChannels; i++) {
+    const channel = new Float32Array(sample.numberOfFrames)
+    sample.copyTo(channel, { planeIndex: i, format: 'f32-planar' })
+    buffer.copyToChannel(channel, i)
+  }
+  const node = ctx.createBufferSource()
+  node.buffer = buffer
+  node.connect(ctx.destination)
+  node.start(origin + sample.timestamp)
+  sample.close()
+}
+
+// the video loop shows a frame once its timestamp is due on the same clock
+const mediaTime = () => ctx.currentTime - ctx.outputLatency - origin
+```
+
+The [video player example](./examples/video-player.tsx) adds the rest: it
+schedules audio one second ahead, stops queued buffers on pause and seek, drops
+late frames, and draws the controls. On a 720p trailer, the median frame lands
+4 ms behind the sound, well under what a viewer can notice.
+
 ### `<svg>`
 
 `<svg>` uses GPUI's **monochrome icon renderer**. Raw `source` works on desktop
@@ -4229,11 +4314,21 @@ await target.element() // that one node, not an ambiguous duplicate
 |---|---|
 | `locator.hover()` | Moves the pointer to the center, so hover styles and tooltips fire |
 | `locator.wheel(dx, dy)` | One wheel event over the center |
+| `locator.scrollIntoView()` | Scrolls the nearest scroll parent until this element is visible |
 | `locator.dragBy(dx, dy)` | Presses on the center, travels, releases |
 | `locator.dragTo(target)` | Same, ending on another locator or a `{ x, y }` point |
 | `app.mouse.move / down / up / click` | Raw pointer input in window coordinates |
 | `app.mouse.wheel(target, dx, dy)` | A wheel over a point or a locator |
 | `app.mouse.drag(from, to)` | A drag between two points, two locators, or a mix |
+
+`locator.scrollIntoView()` reaches content below the fold. An off-screen
+element still appears in `all()` and `textContent()` — the tree holds the whole
+hierarchy — but its painted bounds lie outside the window, so `click()` misses
+and `wheel()` over its center lands nowhere. Scroll it into view first, then
+interact. It calls the renderer's `scrollIntoView`, the same walk to the
+nearest scroll parent (and through a `<virtual-list>`'s logical items) that a
+host ref uses, so it works even before the element has painted bounds.
+
 
 A drag sends **interpolated moves**, not one jump, because snapping, live
 previews, and per-move commits only appear when the pointer travels. Pass
@@ -4506,7 +4601,7 @@ The test renderer uses `VisualTestAppContext` with a `TestDispatcher` for determ
 - [x] Native `hover` and `active` styles
 - [x] Window title (`setWindowTitle`)
 - [x] Clipboard text (`writeToClipboard` / `readFromClipboard`)
-- [x] Native window controls (`minimizeWindow`, `zoomWindow`, `toggleFullscreen`)
+- [x] Native window controls (`minimizeWindow`, `zoomWindow`, `toggleFullscreen`, `resizeWindow`, `isFullscreen`)
 - [x] Window chrome (`titlebarTransparent`, `windowBackground`, traffic-light position)
 - [x] macOS menu bar with the standard shortcuts (`appName`)
 - [ ] App-declared menus and menu callbacks
