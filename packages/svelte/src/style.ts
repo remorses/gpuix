@@ -4,7 +4,7 @@
  * know, handed a string it can't parse, throws out of `applyBatch`.
  */
 
-import type { StyleDesc } from '@gpuix/native/host';
+import type { BoxShadow, LinearGradientBackground, LinearGradientStop, StyleDesc } from '@gpuix/native/host';
 import type { GpuiStyle, ShadowAttrs, ShadowNode, StyleRule, StyleValue } from './types.js';
 
 /** A set that has to name every one of `K`, so a key a native bump adds, or a typo, fails typecheck. */
@@ -121,6 +121,15 @@ const RATIO = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(?:\s*\/\s*([+-]?(?:\d+(?:\.\d+)?|
 /** GPUI paints a thumb and no track, so only the first colour of `scrollbar-color: thumb track` applies. */
 const FIRST_COLOR = /^(?:[^\s(]+\([^)]*\)|\S+)/;
 
+/** The gradient native paints; a plain colour stays a string and goes the other way. */
+const GRADIENT = /^linear-gradient\(/i;
+
+/** The side a `to <side>` gradient points at, in the degrees CSS measures it in. */
+const SIDES: Record<string, number> = { top: 0, right: 90, bottom: 180, left: 270 };
+
+/** Whether the text was meant to be an angle, so a broken one says so instead of reading as a stop. */
+const ANGLE_SHAPE = /^(?:to\b|[+-]?(?:\d+(?:\.\d+)?|\.\d+)deg$)/i;
+
 /** The only keys GPUI reads as a `DimensionValue`, so the only ones `%` and `auto` survive; `fontWeight` is typed the same, but for weight names. */
 const DIMENSION = set_of<Exclude<Extract<Takes<string>, Takes<number>>, 'fontWeight'>>()(['width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight']);
 
@@ -130,8 +139,11 @@ const PSEUDO_ATTRS = [
 	['focusVisible', 'focus-visible']
 ] as const;
 
-/** A struct on the Rust side — CSS text can never produce one. */
-const NEVER = set_of<Exclude<keyof StyleDesc, Takes<string | number | boolean>>>()(['boxShadow', 'hover', 'active', 'focusVisible']);
+/** A struct on the Rust side, which CSS text cannot produce. `boxShadow` is one the parser below builds. */
+const NEVER = set_of<Exclude<Exclude<keyof StyleDesc, Takes<string | number | boolean>>, 'boxShadow'>>()(['hover', 'active', 'focusVisible']);
+
+/** Native reads `boxShadow` as a structure, so a string that survived the shadow parser would fail to deserialize. */
+const STRUCTURED = set_of<'boxShadow'>()(['boxShadow']);
 
 /** GPUI has no `inset` field, so that one expands even when it holds one value. */
 const BOX: Record<string, string[] | undefined> = {
@@ -344,8 +356,151 @@ function coerce(value: string): StyleValue {
 	return value;
 }
 
+/** The lengths native's `f64` fields take: pixels, rem (16 px) and a bare number. */
+function length_of(token: string): number | null {
+	if (PX.test(token)) return parseFloat(token);
+	if (REM.test(token)) return parseFloat(token) * 16;
+	if (NUM.test(token)) return parseFloat(token);
+	return null;
+}
+
+/** The commas that separate shadows or stops, since `rgba(0, 0, 0, .2)` carries some of its own. */
+function split_top_level(value: string): string[] {
+	const out: string[] = [];
+	let depth = 0;
+	let start = 0;
+
+	for (let i = 0; i < value.length; i++) {
+		const c = value[i];
+		if (c === '(') depth++;
+		else if (c === ')') depth--;
+		else if (c === ',' && depth === 0) {
+			out.push(value.slice(start, i));
+			start = i + 1;
+		}
+	}
+
+	out.push(value.slice(start));
+	return out;
+}
+
+/** The words of a declaration, with a function call kept whole. */
+function words_of(value: string): string[] {
+	return value.match(/[^\s(]+(?:\([^)]*\))?/g) ?? [];
+}
+
+/** One shadow: `inset? <offset-x> <offset-y> <blur>? <spread>? <colour>?`, with `inset` and the colour in any order. */
+function parse_shadow(text: string): { shadow?: BoxShadow; reason?: string } {
+	const lengths: number[] = [];
+	let color: string | undefined;
+	let inset = false;
+
+	for (const word of words_of(text)) {
+		if (word.toLowerCase() === 'inset') {
+			inset = true;
+			continue;
+		}
+		// A percentage has no meaning for an offset, a blur or a spread: native wants plain numbers.
+		if (PERCENT.test(word)) return { reason: 'a shadow length cannot be a percentage' };
+		const length = length_of(word);
+		if (length !== null) {
+			lengths.push(length);
+			continue;
+		}
+		if (color !== undefined) return { reason: 'a shadow takes one colour' };
+		color = word;
+	}
+
+	if (lengths.length < 2) return { reason: 'a shadow needs two lengths' };
+	if (lengths.length > 4) return { reason: 'a shadow takes at most four lengths' };
+	// Native's colour is a `String` it cannot do without, so a shadow without one is of no use.
+	if (color === undefined) return { reason: 'a shadow needs a colour' };
+
+	const shadow: BoxShadow = {
+		offsetX: lengths[0],
+		offsetY: lengths[1],
+		blurRadius: lengths[2] ?? 0,
+		spreadRadius: lengths[3] ?? 0,
+		color
+	};
+	if (inset) shadow.inset = true;
+	return { shadow };
+}
+
+/**
+ * The shadows of a `box-shadow`, or nothing when the value is not one at all, so the caller can
+ * refuse it as a whole.
+ */
+function parse_box_shadows(value: string): { shadows?: BoxShadow | BoxShadow[]; reason?: string } {
+	if (value.trim().toLowerCase() === 'none') return { shadows: [] };
+
+	const shadows: BoxShadow[] = [];
+	let reason: string | undefined;
+
+	for (const part of split_top_level(value)) {
+		const { shadow, reason: why } = parse_shadow(part);
+		if (shadow) shadows.push(shadow);
+		else if (why && !reason) reason = why;
+	}
+
+	// Nothing usable: the caller says the value is unsupported, which reads better than a reason about one shadow.
+	if (!shadows.length) return {};
+	// Native takes one shadow or a list of them, so a lone shadow goes on its own.
+	return { shadows: shadows.length === 1 ? shadows[0] : shadows, reason };
+}
+
+/** The angle of a gradient, in the degrees CSS measures it in. */
+function parse_angle(text: string): number | null {
+	const side = /^to\s+([a-z]+)$/i.exec(text);
+	if (side) return SIDES[side[1].toLowerCase()] ?? null;
+	const degrees = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))deg$/i.exec(text);
+	if (degrees) return parseFloat(degrees[1]);
+	if (NUM.test(text)) return parseFloat(text);
+	return null;
+}
+
+/** One stop: a colour and the position along the gradient, which native wants as a number from 0 to 1. */
+function parse_stop(text: string): { stop?: LinearGradientStop; reason?: string } {
+	const words = words_of(text);
+	if (!words.length) return { reason: 'a stop needs a colour' };
+	if (words.length === 1) return { reason: 'a stop needs a position' };
+	if (words.length > 2) return { reason: 'a stop takes a colour and a position' };
+
+	const position = words[1];
+	if (PERCENT.test(position)) return { stop: { color: words[0], position: parseFloat(position) / 100 } };
+	if (NUM.test(position)) return { stop: { color: words[0], position: parseFloat(position) } };
+	return { reason: 'a stop position must be a percentage' };
+}
+
+/**
+ * The gradient of a `linear-gradient(...)`, or the reason native cannot paint it. Native holds
+ * exactly two stops, so a third is a declaration it has no way to honour.
+ */
+function parse_gradient(value: string): { gradient?: LinearGradientBackground; reason?: string } {
+	const inner = value.slice(value.indexOf('(') + 1, value.lastIndexOf(')'));
+	const parts = split_top_level(inner).map((part) => part.trim());
+
+	// The angle comes first when it is there, and CSS points a gradient at the bottom when it is not.
+	const first_part = parts[0] ?? '';
+	const named = parse_angle(first_part);
+	if (named === null && ANGLE_SHAPE.test(first_part)) return { reason: 'a gradient angle must be a degree or a side' };
+	const stops = named === null ? parts : parts.slice(1);
+	if (stops.length > 2) return { reason: 'GPUI native paints exactly two stops' };
+	if (stops.length < 2) return { reason: 'a gradient needs two stops' };
+
+	const angle = named ?? 180;
+
+	const parsed = stops.map((stop) => parse_stop(stop));
+	const first = parsed[0].stop;
+	const second = parsed[1].stop;
+	if (!first || !second) return { reason: parsed[0].reason ?? parsed[1].reason };
+
+	return { gradient: { type: 'linear-gradient', angle, stops: [first, second] } };
+}
+
 function accepts(key: string, value: StyleValue) {
 	if (NEVER.has(key)) return false;
+	if (STRUCTURED.has(key)) return false;
 	if (NUMBER_ONLY.has(key)) return typeof value === 'number';
 	if (BOOLEAN.has(key)) return typeof value === 'boolean';
 	if (TEXT_ONLY.has(key) && typeof value === 'number') return false;
@@ -381,6 +536,20 @@ function assign(out: GpuiStyle, key: string, value: string) {
 	}
 
 	put(out, key, coerced);
+}
+
+/** A value native cannot paint, said once per property, with the reason the parser had. */
+function drop(key: string, value: string, reason: string) {
+	if (warned.has(key)) return;
+	warned.add(key);
+	console.warn(`[@gpuix/svelte] dropped unsupported style value \`${key}: ${value}\` (${reason})`);
+}
+
+/** A part of a value native could not paint, while the rest of it did reach it. */
+function warn_part(key: string, value: string, reason: string) {
+	if (warned.has(key)) return;
+	warned.add(key);
+	console.warn(`[@gpuix/svelte] dropped part of \`${key}: ${value}\` (${reason})`);
 }
 
 function expand(out: GpuiStyle, key: string, value: string) {
@@ -454,6 +623,24 @@ export function parse_css_text(css: string | null | undefined, from: Scope | nul
 		if (value === null) continue;
 
 		const key = camel(property);
+
+		// Native paints a shadow and a gradient from structures, so the CSS text has to become one.
+		// `GpuiStyle` types every value as a scalar, so the structures go in as they are.
+		if (key === 'boxShadow') {
+			const { shadows, reason } = parse_box_shadows(value);
+			if (shadows) {
+				if (reason) warn_part(key, value, reason);
+				put(out, key, shadows as unknown as StyleValue);
+				continue;
+			}
+			// Not a shadow at all, so the value is dropped as unsupported below.
+		} else if (key === 'background' && GRADIENT.test(value)) {
+			const { gradient, reason } = parse_gradient(value);
+			if (gradient) put(out, key, gradient as unknown as StyleValue);
+			else drop(key, value, reason ?? 'a gradient native cannot paint');
+			continue;
+		}
+
 		if (!expand(out, key, value)) assign(out, key, value);
 	}
 

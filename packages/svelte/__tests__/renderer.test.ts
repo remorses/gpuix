@@ -12,6 +12,7 @@ import {
   type TreeNode,
 } from "../dist/testing.js"
 import Counter from "./fixtures/Counter.svelte"
+import ShadowGradient from "./fixtures/ShadowGradient.svelte"
 
 /** Text nodes that reached GPUI with nothing in them; the renderer keeps them out of the tree. */
 function blanks(nodes: TreeNode | undefined): number {
@@ -73,6 +74,67 @@ describe.skipIf(!hasTestGpuixRenderer())("Svelte renderer", () => {
     app.unmount()
     settle()
     expect(all_text()).toEqual([])
+  })
+})
+
+describe.skipIf(!hasTestGpuixRenderer())("Svelte renderer shadows and gradients", () => {
+  it("parses a single box-shadow into the native payload", () => {
+    mount_headless(ShadowGradient)
+    const node = walk_find((n) => n.testId === "shadow-single")
+    expect(node).toBeDefined()
+    // Native BoxShadowValues::One(BoxShadowValue), serde camelCase.
+    const shadow = node!.style?.boxShadow as Record<string, unknown>
+    expect(shadow).toMatchObject({
+      offsetX: 0,
+      offsetY: 4,
+      blurRadius: 12,
+      spreadRadius: 0,
+      color: "#00000033",
+    })
+    expect(shadow.inset).toBeFalsy()
+  })
+
+  it("parses a two-shadow list into an array", () => {
+    mount_headless(ShadowGradient)
+    const node = walk_find((n) => n.testId === "shadow-list")
+    expect(node).toBeDefined()
+    const shadows = node!.style?.boxShadow as Array<Record<string, unknown>>
+    expect(Array.isArray(shadows)).toBe(true)
+    expect(shadows).toHaveLength(2)
+    expect(shadows[0]).toMatchObject({ offsetX: 0, offsetY: 0, blurRadius: 0, spreadRadius: 2, color: "#ff0000" })
+    expect(shadows[1]).toMatchObject({ offsetX: 0, offsetY: 8, blurRadius: 16, spreadRadius: 0, color: "#00000055" })
+  })
+
+  it("marks an inset shadow with inset: true", () => {
+    mount_headless(ShadowGradient)
+    const node = walk_find((n) => n.testId === "shadow-inset")
+    expect(node).toBeDefined()
+    const shadow = node!.style?.boxShadow as Record<string, unknown>
+    expect(shadow.inset).toBe(true)
+    expect(shadow).toMatchObject({ offsetX: 0, offsetY: 2, blurRadius: 4, spreadRadius: 0, color: "#00000044" })
+  })
+
+  it("parses linear-gradient into the tagged native payload", () => {
+    mount_headless(ShadowGradient)
+    const node = walk_find((n) => n.testId === "bg-gradient")
+    expect(node).toBeDefined()
+    // Native GradientValue::LinearGradient, internally tagged "type".
+    expect(node!.style?.background).toMatchObject({
+      type: "linear-gradient",
+      angle: 90,
+      stops: [
+        { color: "#7c3aed", position: 0 },
+        { color: "#06b6d4", position: 1 },
+      ],
+    })
+  })
+
+  it("resolves var() in a class-rule box-shadow", () => {
+    mount_headless(ShadowGradient)
+    const node = walk_find((n) => n.testId === "shadow-var")
+    expect(node).toBeDefined()
+    const shadow = node!.style?.boxShadow as Record<string, unknown>
+    expect(shadow).toMatchObject({ offsetX: 0, offsetY: 2, blurRadius: 8, spreadRadius: 0, color: "#00000066" })
   })
 })
 
