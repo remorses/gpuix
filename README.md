@@ -1037,6 +1037,38 @@ the platform's native zoom or maximize operation. They are not available in the
 browser renderer. In terminal mode, `resizeWindow()` does nothing, because the
 terminal decides the size.
 
+`closeWindow()` closes the window through the same path as the OS close button:
+the last window closes the app and `render()` unmounts its root before exiting.
+
+Client-side window chrome uses the remaining methods:
+
+```tsx
+const renderer = useGpuixRequired()
+
+// A client-side titlebar starts an OS-driven move on the first pointer move
+// while the grab is held, not on mouse-down, so a double-click still clicks.
+renderer.startWindowMove?.()
+renderer.startWindowResize?.("topLeft")
+renderer.closeWindow?.()
+
+const state = renderer.getWindowState?.()
+// state.decorations: "server" | "client"
+// state.tiling: { top, right, bottom, left }
+// state.controls: { minimize, maximize, fullscreen, windowMenu }
+// state.maximized, state.fullscreen, state.active
+```
+
+`startWindowMove()` and `startWindowResize(edge)` forward to GPUI's platform
+window for the current pointer press; `edge` is one of `"top"`, `"topRight"`,
+`"right"`, `"bottomRight"`, `"bottom"`, `"bottomLeft"`, `"left"`, `"topLeft"`.
+`getWindowState()` reports `decorations: "client"` when the compositor requires
+the app to draw its own titlebar (for example GNOME/mutter on Wayland does not
+advertise `xdg-decoration`) and `"server"` when the OS draws the frame. Draw
+client-side controls only in the `"client"` case so platforms with native
+decorations do not get a duplicate titlebar. The window state can change when a
+compositor replies to a decoration request or the window is maximized, so poll
+it when you need live updates.
+
 ### Notifications
 
 `notify()` posts an OS notification through GPUI: `UNUserNotificationCenter`
@@ -4534,6 +4566,7 @@ The test renderer uses `VisualTestAppContext` with a `TestDispatcher` for determ
 - [x] Window title (`setWindowTitle`)
 - [x] Clipboard text (`writeToClipboard` / `readFromClipboard`)
 - [x] Native window controls (`minimizeWindow`, `zoomWindow`, `toggleFullscreen`, `resizeWindow`, `isFullscreen`)
+- [x] Client-side window chrome (`closeWindow`, `startWindowMove`, `startWindowResize`, `getWindowState`)
 - [x] Window chrome (`titlebarTransparent`, `windowBackground`, traffic-light position)
 - [x] macOS menu bar with the standard shortcuts (`appName`)
 - [ ] App-declared menus and menu callbacks

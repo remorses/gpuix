@@ -114,6 +114,28 @@ export declare class GpuixRenderer {
   resizeWindow(width: number, height: number): void
   /** Whether the window is in native fullscreen. */
   isFullscreen(): boolean
+  /**
+   * Close the native window. This follows the same path as the OS close
+   * button: the last window closes the app and the JS frame loop unmounts
+   * the UI root before exiting.
+   */
+  closeWindow(): void
+  /**
+   * Start an OS-driven move of the window from the current pointer press.
+   * Call it from a titlebar drag handler while the pointer is down.
+   */
+  startWindowMove(): void
+  /**
+   * Start an OS-driven resize of the window from the current pointer press.
+   * `edge` is `"top" | "right" | "bottom" | "left" | "topLeft" |
+   * "topRight" | "bottomRight" | "bottomLeft"`.
+   */
+  startWindowResize(edge: string): void
+  /**
+   * Current window decorations and controls. `decorations` is `"server"`
+   * when the OS draws the titlebar and `"client"` when the app must.
+   */
+  getWindowState(): WindowState
   setWindowTitle(title: string): void
   /**
    * Post an OS notification. A tag that matches an earlier one replaces it
@@ -849,6 +871,14 @@ export interface WindowInsets {
   effective: EdgeInsets
 }
 
+/** Window controls the platform supports. */
+export interface WindowControlsState {
+  minimize: boolean
+  maximize: boolean
+  fullscreen: boolean
+  windowMenu: boolean
+}
+
 export interface WindowOptions {
   title?: string
   /**
@@ -907,4 +937,29 @@ export interface WindowOptions {
 export interface WindowSize {
   width: number
   height: number
+}
+
+/**
+ * Snapshot of the window chrome state used to decide whether the app draws
+ * its own titlebar and controls.
+ */
+export interface WindowState {
+  /** `"server"` when the OS draws the frame, `"client"` when the app must. */
+  decorations: string
+  tiling: WindowTiling
+  controls: WindowControlsState
+  maximized: boolean
+  fullscreen: boolean
+  active: boolean
+}
+
+/**
+ * Which window edges are currently tiled. Client-side resize handles disappear
+ * on edges the compositor already owns.
+ */
+export interface WindowTiling {
+  top: boolean
+  right: boolean
+  bottom: boolean
+  left: boolean
 }
