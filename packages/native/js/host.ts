@@ -6,7 +6,10 @@ import type {
   GpuixRenderer,
   HighlightMatch,
   PathPromptOptions,
+  WindowControlsState,
   WindowInsets as NativeWindowInsets,
+  WindowState,
+  WindowTiling,
 } from "../index.js"
 
 export type {
@@ -16,6 +19,9 @@ export type {
   HighlightMatch,
   NativeWindowInsets,
   PathPromptOptions,
+  WindowControlsState,
+  WindowState,
+  WindowTiling,
 }
 
 export * from "./host-runtime.js"
@@ -674,6 +680,16 @@ export interface AnchoredProps extends HostProps {
   fill?: "window"
 }
 
+export type WindowResizeEdge =
+  | "top"
+  | "topRight"
+  | "right"
+  | "bottomRight"
+  | "bottom"
+  | "bottomLeft"
+  | "left"
+  | "topLeft"
+
 export type MutationHost = Pick<GpuixRenderer, "applyBatch">
 export type WindowSizeHost = Pick<GpuixRenderer, "getWindowSize">
 export type WindowInsetsHost = Pick<GpuixRenderer, "getWindowInsets">
@@ -721,6 +737,10 @@ export type NativeRenderer = MutationHost &
       | "toggleFullscreen"
       | "resizeWindow"
       | "isFullscreen"
+      | "closeWindow"
+      | "startWindowMove"
+      | "startWindowResize"
+      | "getWindowState"
       | "setDebugFrameOverlay"
       | "getDebugFrameOverlay"
       | "cycleDebugFrameOverlay"
