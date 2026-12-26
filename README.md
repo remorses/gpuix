@@ -1,6 +1,6 @@
 # GPUIX
 
-**React and Solid** for [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), Zed's GPU UI framework.
+**React and Solid** for [GPUI](https://github.com/zed-industries/gpui), Zed's GPU UI framework.
 
 Write a React or Solid tree in TypeScript. GPUIX paints it with Metal, DirectX, or Vulkan. No Electron. No web view.
 
