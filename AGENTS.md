@@ -82,7 +82,7 @@ README and the changeset.
 
 GPUIX enables building **native GPU-accelerated desktop applications** using
 **React or Solid and TypeScript**, powered by
-[GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) (Zed's
+[GPUI](https://github.com/zed-industries/gpui) (Zed's
 rendering framework).
 
 Instead of Electron/web rendering, your React components render directly to the GPU via Metal/Vulkan.
@@ -1488,7 +1488,7 @@ you record a sidebar open/close, not a screen recorder.
 
 ## Related Projects
 
-- [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) - Zed's GPU UI framework
+- [GPUI](https://github.com/zed-industries/gpui) - Zed's GPU UI framework
 - [opentui](https://github.com/anomalyco/opentui) - Terminal UI with React (reconciler reference)
 - [create-gpui-app](https://github.com/zed-industries/create-gpui-app) - Official GPUI starter template
 - [react-reconciler](https://github.com/facebook/react/tree/main/packages/react-reconciler) - React's custom renderer API
