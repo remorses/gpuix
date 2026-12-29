@@ -255,6 +255,7 @@ pub(crate) fn queue_virtual_list_scroll(id: u64, index: usize, offset_in_item: f
     });
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn window_content_size(width: f64, height: f64) -> Result<gpui::Size<gpui::Pixels>> {
     let valid = |value: f64| value > 0.0 && (value as f32).is_finite();
     if !valid(width) || !valid(height) {

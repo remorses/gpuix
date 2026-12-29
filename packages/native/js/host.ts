@@ -254,6 +254,7 @@ export type ElementType =
   | "code"
   | "diff"
   | "markdown"
+  | "webview"
   | "virtual-list"
   /** A native element another crate added with `register_custom_element`.
    *  Those names always contain a `-`. */
@@ -646,6 +647,49 @@ export interface MarkdownProps extends HostProps {
   theme?: GpuixTheme
   /** Fires when a block containing links is clicked. `event.value` is the URL. */
   onLinkClick?: (event: EventPayload) => void
+}
+
+/** One-shot command sent to a `<webview>`. Include a fresh `id` to repeat the same command. */
+export type WebViewCommand =
+  | { type: "reload"; id?: string | number }
+  | { type: "goBack"; id?: string | number }
+  | { type: "goForward"; id?: string | number }
+  | { type: "evaluateScript"; script: string; id?: string | number }
+
+/**
+ * Props for the `<webview>` native overlay.
+ *
+ * The view is rendered by the operating system (WKWebView on macOS, WebView2
+ * on Windows), not by GPUI. It is positioned over the element's painted box,
+ * so it participates in GPUIX layout but not in GPU-rendered clipping,
+ * opacity, transforms, text selection, or z-order. It always appears above
+ * GPUI content. Linux is not supported yet.
+ */
+export interface WebViewProps extends HostProps {
+  /** URL loaded into the system web view. Wins over `html` when both are set. */
+  src?: string
+  /** Inline HTML loaded when `src` is absent. */
+  html?: string
+  /** Custom browser user agent. Applied when the native view is created. */
+  userAgent?: string
+  /** JavaScript run before page scripts on every navigation. */
+  initializationScript?: string
+  /** Request a transparent web view background where the platform supports it. */
+  transparent?: boolean
+  /** Use an incognito/non-persistent browsing context where supported. */
+  incognito?: boolean
+  /** Page started loading. `event.value` is the URL. */
+  onLoadStart?: (event: EventPayload) => void
+  /** Page finished loading. `event.value` is the URL. */
+  onLoadFinish?: (event: EventPayload) => void
+  /** Document title changed. `event.value` is the title. */
+  onTitleChange?: (event: EventPayload) => void
+  /** A navigation was requested. `event.value` is the target URL. */
+  onNavigation?: (event: EventPayload) => void
+  /** Message posted through `window.ipc.postMessage` inside the page. */
+  onIpc?: (event: EventPayload) => void
+  /** Execute a browser command. Pass a new object/id each time the command should run. */
+  command?: WebViewCommand
 }
 
 // Props for the <anchored> custom element.

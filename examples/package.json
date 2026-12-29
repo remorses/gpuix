@@ -15,7 +15,8 @@
     "timeline": "bun --hot timeline.tsx",
     "mail": "bun --hot mail.tsx",
     "compile": "bun compile-chat.ts",
-    "bench:serde": "bun bench-serialization.ts"
+    "bench:serde": "bun bench-serialization.ts",
+    "webview": "bun --hot webview.tsx"
   },
   "dependencies": {
     "@gpuix/react": "workspace:^",

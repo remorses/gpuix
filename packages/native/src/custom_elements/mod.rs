@@ -19,6 +19,7 @@ pub mod diff;
 pub mod img;
 pub mod input;
 pub mod markdown;
+pub mod webview;
 
 // ── Render context ───────────────────────────────────────────────────
 
@@ -111,8 +112,18 @@ impl CustomRenderContext<'_> {
 /// The caller must have given `el` a host-derived id already: gpui keys both the
 /// pseudo-style state and the accessibility node off that id.
 pub fn custom_surface(
+    el: gpui::Stateful<gpui::Div>,
+    ctx: &CustomRenderContext,
+) -> gpui::Stateful<gpui::Div> {
+    custom_surface_with_reporter(el, ctx, None)
+}
+
+/// `custom_surface` plus one paint-time observer. Native overlay elements use
+/// this to keep platform child views aligned with the box GPUI painted.
+pub(crate) fn custom_surface_with_reporter(
     mut el: gpui::Stateful<gpui::Div>,
     ctx: &CustomRenderContext,
+    report: Option<crate::automation::PaintReporter>,
 ) -> gpui::Stateful<gpui::Div> {
     use gpui::prelude::*;
 
@@ -128,7 +139,7 @@ pub fn custom_surface(
     {
         el = el.relative();
     }
-    el = crate::automation::track_host_bounds(el, ctx.id, None, None);
+    el = crate::automation::track_host_bounds(el, ctx.id, None, report);
     el = crate::accessibility::apply_accessibility(el, ctx.props, None);
     wire_standard_events(el, ctx)
 }
@@ -405,6 +416,7 @@ impl CustomElementRegistry {
         registry.register(Box::new(code::CodeFactory));
         registry.register(Box::new(diff::DiffFactory));
         registry.register(Box::new(markdown::MarkdownFactory));
+        registry.register(Box::new(webview::WebViewFactory));
         for make in registered_factories() {
             registry.register(make());
         }

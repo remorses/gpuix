@@ -16,6 +16,7 @@ import type {
   SvgProps,
   TextareaProps,
   VirtualListProps,
+  WebViewProps,
 } from "./dist/types/host"
 
 export { jsx, jsxs, Fragment } from "react/jsx-runtime"
@@ -41,6 +42,7 @@ export namespace JSX {
     code: CodeProps
     diff: DiffProps
     markdown: MarkdownProps
+    webview: WebViewProps
     "virtual-list": VirtualListProps
   }
 }

@@ -3226,6 +3226,35 @@ strikethrough, task lists, and autolinked bare URLs.
 
 ![Markdown with headings, lists, a table and a code fence](./docs/images/markdown.png)
 
+### `<webview>`
+
+Embeds the operating system's browser engine inside a GPUIX window: WKWebView on macOS and WebView2 on Windows. Linux is not supported yet.
+
+```tsx
+<webview
+  src="https://example.com"
+  style={{ width: '100%', height: '100%' }}
+  onLoadFinish={(event) => console.log('loaded', event.value)}
+  onTitleChange={(event) => console.log('title', event.value)}
+  onIpc={(event) => console.log('page message', event.value)}
+/>
+```
+
+Use `html` instead of `src` for inline HTML. `userAgent` and `initializationScript` are applied when the native view is created. `transparent` and `incognito` are creation options.
+
+Browser commands are sent as one-shot objects. Give a repeated command a fresh `id`:
+
+```tsx
+<webview
+  src={url}
+  command={{ type: 'reload', id: reloadCount }}
+/>
+```
+
+Supported command types are `reload`, `goBack`, `goForward`, and `evaluateScript` with a `script` string.
+
+The webview is a native overlay, not GPU-rendered content. It follows the element's layout box, but it does not participate in GPU clipping, opacity, transforms, text selection, screenshots, or GPU z-order. It always appears above GPUI-painted content. Mouse events inside the webview belong to the browser engine rather than GPUIX.
+
 ### Theming
 
 All three take the same optional `theme` prop. Every field layers on top of the
@@ -3279,6 +3308,7 @@ Bash, TOML, YAML, Markdown, HTML, CSS, C.
 | `code`          | Syntax-highlighted code block                    |
 | `diff`          | Unified diff viewer. Flows by default            |
 | `markdown`      | GitHub-flavoured markdown                        |
+| `webview`       | OS webview overlay (macOS/Windows)               |
 | `input`         | Native single-line text editor                   |
 | `textarea`      | Native multiline, auto-growing text editor       |
 | `virtual-list`  | Long collections; only visible rows are built    |
