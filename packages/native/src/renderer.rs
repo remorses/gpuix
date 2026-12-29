@@ -473,6 +473,12 @@ enum UiCommand {
     IsFullscreen {
         response: SyncSender<bool>,
     },
+    CloseWindow,
+    StartWindowMove,
+    StartWindowResize(gpui::ResizeEdge),
+    GetWindowState {
+        response: SyncSender<WindowState>,
+    },
     SetWindowTitle(String),
     UpdateApp(Box<dyn FnOnce(&mut gpui::App) + Send>),
     PromptForPaths {
@@ -608,6 +614,20 @@ async fn run_ui_commands(
             UiCommand::IsFullscreen { response } => {
                 window.update(cx, move |_view, window, _cx| {
                     response.send(window.is_fullscreen()).ok();
+                })
+            }
+            UiCommand::CloseWindow => {
+                window.update(cx, |_view, window, _cx| window.remove_window())
+            }
+            UiCommand::StartWindowMove => {
+                window.update(cx, |_view, window, _cx| window.start_window_move())
+            }
+            UiCommand::StartWindowResize(edge) => {
+                window.update(cx, |_view, window, _cx| window.start_window_resize(edge))
+            }
+            UiCommand::GetWindowState { response } => {
+                window.update(cx, move |_view, window, _cx| {
+                    response.send(window_state_from_gpui(window)).ok();
                 })
             }
             UiCommand::SetWindowTitle(title) => window.update(cx, move |view, window, cx| {
@@ -2010,6 +2030,97 @@ impl GpuixRenderer {
             let (response, receiver) = sync_channel(1);
             self.send_ui_command(UiCommand::IsFullscreen { response })?;
             return recv_ui_response(receiver, "the fullscreen query");
+        }
+
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "freebsd"
+        )))]
+        Err(Error::from_reason(
+            "The production GPUIX renderer does not support this operating system",
+        ))
+    }
+
+    /// Close the native window. This follows the same path as the OS close
+    /// button: the last window closes the app and the JS frame loop unmounts
+    /// the UI root before exiting.
+    #[napi]
+    pub fn close_window(&self) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        return update_window(|_view, window, _cx| window.remove_window());
+
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+        return self.send_ui_command(UiCommand::CloseWindow);
+
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "freebsd"
+        )))]
+        Err(Error::from_reason(
+            "The production GPUIX renderer does not support this operating system",
+        ))
+    }
+
+    /// Start an OS-driven move of the window from the current pointer press.
+    /// Call it from a titlebar drag handler while the pointer is down.
+    #[napi]
+    pub fn start_window_move(&self) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        return update_window(|_view, window, _cx| window.start_window_move());
+
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+        return self.send_ui_command(UiCommand::StartWindowMove);
+
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "freebsd"
+        )))]
+        Err(Error::from_reason(
+            "The production GPUIX renderer does not support this operating system",
+        ))
+    }
+
+    /// Start an OS-driven resize of the window from the current pointer press.
+    /// `edge` is `"top" | "right" | "bottom" | "left" | "topLeft" |
+    /// "topRight" | "bottomRight" | "bottomLeft"`.
+    #[napi]
+    pub fn start_window_resize(&self, edge: String) -> Result<()> {
+        let edge = parse_resize_edge(&edge)?;
+        #[cfg(target_os = "macos")]
+        return update_window(|_view, window, _cx| window.start_window_resize(edge));
+
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+        return self.send_ui_command(UiCommand::StartWindowResize(edge));
+
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "freebsd"
+        )))]
+        Err(Error::from_reason(
+            "The production GPUIX renderer does not support this operating system",
+        ))
+    }
+
+    /// Current window decorations and controls. `decorations` is `"server"`
+    /// when the OS draws the titlebar and `"client"` when the app must.
+    #[napi]
+    pub fn get_window_state(&self) -> Result<WindowState> {
+        #[cfg(target_os = "macos")]
+        return update_window(|_view, window, _cx| window_state_from_gpui(window));
+
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+        {
+            let (response, receiver) = sync_channel(1);
+            self.send_ui_command(UiCommand::GetWindowState { response })?;
+            return recv_ui_response(receiver, "the window state query");
         }
 
         #[cfg(not(any(
@@ -7577,6 +7688,92 @@ pub struct WindowInsets {
     pub safe_area: EdgeInsets,
     pub ime: EdgeInsets,
     pub effective: EdgeInsets,
+}
+
+/// Which window edges are currently tiled. Client-side resize handles disappear
+/// on edges the compositor already owns.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+pub struct WindowTiling {
+    pub top: bool,
+    pub right: bool,
+    pub bottom: bool,
+    pub left: bool,
+}
+
+/// Window controls the platform supports.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+pub struct WindowControlsState {
+    pub minimize: bool,
+    pub maximize: bool,
+    pub fullscreen: bool,
+    pub window_menu: bool,
+}
+
+/// Snapshot of the window chrome state used to decide whether the app draws
+/// its own titlebar and controls.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+pub struct WindowState {
+    /// `"server"` when the OS draws the frame, `"client"` when the app must.
+    pub decorations: String,
+    pub tiling: WindowTiling,
+    pub controls: WindowControlsState,
+    pub maximized: bool,
+    pub fullscreen: bool,
+    pub active: bool,
+}
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "linux",
+    target_os = "freebsd"
+))]
+fn window_state_from_gpui(window: &gpui::Window) -> WindowState {
+    let (decorations, tiling) = match window.window_decorations() {
+        gpui::Decorations::Server => ("server".to_string(), WindowTiling::default()),
+        gpui::Decorations::Client { tiling } => (
+            "client".to_string(),
+            WindowTiling {
+                top: tiling.top,
+                right: tiling.right,
+                bottom: tiling.bottom,
+                left: tiling.left,
+            },
+        ),
+    };
+    let controls = window.window_controls();
+    WindowState {
+        decorations,
+        tiling,
+        controls: WindowControlsState {
+            minimize: controls.minimize,
+            maximize: controls.maximize,
+            fullscreen: controls.fullscreen,
+            window_menu: controls.window_menu,
+        },
+        maximized: window.is_maximized(),
+        fullscreen: window.is_fullscreen(),
+        active: window.is_window_active(),
+    }
+}
+
+fn parse_resize_edge(edge: &str) -> Result<gpui::ResizeEdge> {
+    match edge {
+        "top" => Ok(gpui::ResizeEdge::Top),
+        "topRight" => Ok(gpui::ResizeEdge::TopRight),
+        "right" => Ok(gpui::ResizeEdge::Right),
+        "bottomRight" => Ok(gpui::ResizeEdge::BottomRight),
+        "bottom" => Ok(gpui::ResizeEdge::Bottom),
+        "bottomLeft" => Ok(gpui::ResizeEdge::BottomLeft),
+        "left" => Ok(gpui::ResizeEdge::Left),
+        "topLeft" => Ok(gpui::ResizeEdge::TopLeft),
+        _ => Err(Error::from_reason(format!(
+            "Unknown window resize edge: {edge}"
+        ))),
+    }
 }
 
 impl WindowInsets {

@@ -147,6 +147,10 @@ describe("TestGpuixRenderer availability", () => {
         toggleFullscreen(): void
         resizeWindow(width: number, height: number): void
         isFullscreen(): boolean
+        closeWindow(): void
+        startWindowMove(): void
+        startWindowResize(edge: string): void
+        getWindowState(): { decorations: string }
       }
     }
     const renderer = new native.GpuixRenderer()
@@ -157,6 +161,10 @@ describe("TestGpuixRenderer availability", () => {
       () => renderer.toggleFullscreen(),
       () => renderer.resizeWindow(640, 480),
       () => renderer.isFullscreen(),
+      () => renderer.closeWindow(),
+      () => renderer.startWindowMove(),
+      () => renderer.startWindowResize("topLeft"),
+      () => renderer.getWindowState(),
     ]) {
       expect(control).toThrow(/GPUI (window|application) is not initialized/)
     }
@@ -165,6 +173,9 @@ describe("TestGpuixRenderer availability", () => {
         "resizeWindow needs a positive, finite width and height"
       )
     }
+    expect(() => renderer.startWindowResize("center")).toThrow(
+      "Unknown window resize edge: center"
+    )
   })
 })
 

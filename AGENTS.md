@@ -1330,6 +1330,7 @@ belong in README. This list is only the remaining engineering work.
 - [x] `setWindowTitle`
 - [x] Clipboard text (`writeToClipboard` / `readFromClipboard`)
 - [x] Native window controls (`minimizeWindow`, `zoomWindow`, `toggleFullscreen`, `resizeWindow`, `isFullscreen`)
+- [x] Client-side window chrome (`closeWindow`, `startWindowMove`, `startWindowResize`, `getWindowState`)
 - [x] Window chrome (`titlebarTransparent`, `windowBackground`, traffic-light position)
 - [x] macOS menu bar (`crate::app_menu`, `appName`)
 - [x] Background launch (`focus`, `show`, `activateWindow`)
